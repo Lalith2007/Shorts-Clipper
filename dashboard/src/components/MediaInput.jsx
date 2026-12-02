@@ -241,7 +241,7 @@ export default function MediaInput({ onProcess, isProcessing, onOpen }) {
                         className="mt-0.5 accent-primary cursor-pointer"
                     />
                     <span>
-                        {segmented ? 'I confirm YouTube permits this download and I have the rights to reuse the source in Shorts. This does not approve any upload. ' : 'I confirm I own this content or have the rights to process it. For a YouTube URL, only use a download the platform expressly allows or one covered by its permission; otherwise use an authorized local master. '}See our <a href="/#legal" target="_blank" rel="noopener noreferrer" className="text-primary underline" onClick={(e) => e.stopPropagation()}>Terms & Privacy</a>.
+                        {segmented ? 'I confirm YouTube permits this download and I have the rights to reuse the source in Shorts. This does not approve any upload. ' : 'I confirm I own this content or have the rights to process it. For a YouTube URL, only use a download the platform expressly allows or one covered by its permission; otherwise use an authorized local master. '}See our <a href="/#legal" target="_blank" rel="noopener noreferrer" className="text-primary underline" onClick={(e) => e.stopPropagation()}>local use and privacy notice</a>.
                     </span>
                 </label>
 

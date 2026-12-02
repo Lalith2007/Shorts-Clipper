@@ -6,7 +6,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from subtitles import _parse_srt, burn_subtitles, generate_srt, native_safe_area
+from backend.editing.subtitles import _parse_srt, burn_subtitles, generate_srt, native_safe_area
 
 
 class SafeCaptionTests(unittest.TestCase):

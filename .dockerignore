@@ -2,8 +2,25 @@
 .git
 .gitignore
 
+# Local secrets and generated data
+**/.env
+**/.env.*
+**/client_secret*.json
+**/*oauth*client*.json
+.private-backups
+.youtube-publisher
+.youtube-growth
+.segmented-vod
+.live-clipper
+.local-services
+branding-assets
+uploads
+output
+generated
+weights
+
 # Python
-__pycache__
+**/__pycache__
 *.py[cod]
 *$py.class
 *.so
@@ -43,9 +60,10 @@ Dockerfile
 docker-compose.yml
 .dockerignore
 
-# Docs
-README.md
-*.md
+# Only the runtime setup guides enter the backend build.
+**/*.md
+!docs/youtube-publisher.md
+!docs/youtube-growth.md
 
 
 

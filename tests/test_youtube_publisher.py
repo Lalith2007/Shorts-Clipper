@@ -5,9 +5,9 @@ import unittest
 from datetime import datetime, timezone, timedelta
 from pathlib import Path
 from unittest.mock import patch
-from youtube_publisher import YouTubePublisher, PublisherError
-from youtube_publisher_schedule import propose, validate_schedule, display_times
-from youtube_publisher_transport import check_session, PublisherHTTPError
+from backend.publishing.youtube_publisher import YouTubePublisher, PublisherError
+from backend.publishing.youtube_publisher_schedule import propose, validate_schedule, display_times
+from backend.publishing.youtube_publisher_transport import check_session, PublisherHTTPError
 from tests.test_youtube_publisher_packs import pack_fixture, JOB
 
 CHANNEL = 'UC' + 'p'*22
@@ -70,7 +70,7 @@ class PublisherTests(unittest.TestCase):
             r=self.service.prepare(job,0)
             return self.service.edit(r['id'],r['version'],dict(made_for_kids=False,synthetic_media=False,paid_promotion=False)) if declarations else r
         a,b,c=draft(1),draft(2),draft(3,False)
-        with patch('channel_manager_qc.technical_qc',return_value={'ok':True,'blockers':[]}):
+        with patch('backend.publishing.channel_manager_qc.technical_qc',return_value={'ok':True,'blockers':[]}):
             def plan():return self.service.preview([r['id'] for r in (a,b,c)],mode='schedule',batch_versions={r['id']:r['version'] for r in (a,b,c)})
             p=plan();self.assertEqual([i['id'] for i in p['items']],[a['id'],b['id']]);self.assertEqual([i['id'] for i in p['exceptions']],[c['id']]);self.assertNotEqual(p['items'][0]['publish_at'],p['items'][1]['publish_at'])
             with self.assertRaises(ValueError):self.service.approve(p['preview_id'],p['confirmation'])
@@ -87,7 +87,7 @@ class PublisherTests(unittest.TestCase):
         from unittest.mock import patch
         row=self.ready();slot=self.now+timedelta(days=6)
         row=self.service.edit(row['id'],row['version'],{'publish_at':slot.isoformat()})
-        with patch('channel_manager_qc.technical_qc',return_value={'ok':True}):
+        with patch('backend.publishing.channel_manager_qc.technical_qc',return_value={'ok':True}):
             plan=self.service.preview([row['id']],batch_versions={row['id']:row['version']})
         self.service.approve_selection(plan['preview_id'],CHANNEL,[row['id']],True)
         self.assertFalse(self.service.run_once());self.assertEqual(self.api.inserts,[])
@@ -171,7 +171,7 @@ class PublisherTests(unittest.TestCase):
         self.assertIsNone(self.row()['intent_at'],'Changed draft must not be recorded as an upload attempt.')
 
     def test_manual_source_date_errors_require_explicit_resolution(self):
-        from publishing_pack import details_text
+        from backend.publishing.publishing_pack import details_text
         self.pack['clips'][0]['details']['publishing_recommendation']='2020-01-01T05:30:00+05:30'
         (self.folder/'pack.json').write_text(json.dumps(self.pack));(self.folder/'YOUTUBE_UPLOAD_DETAILS.txt').write_text(details_text(self.pack))
         row=self.ready()
@@ -180,7 +180,7 @@ class PublisherTests(unittest.TestCase):
         self.assertEqual(len(self.service.preview([row['id']])['items']),1)
 
     def test_crossprocess_worker_lock_keeps_uploads_serial(self):
-        from youtube_publisher import worker_lock
+        from backend.publishing.youtube_publisher import worker_lock
         self.approve('private_test')
         with worker_lock(self.service.root/'worker.lock') as acquired:
             self.assertTrue(acquired);self.assertFalse(self.service.run_once())
@@ -291,7 +291,7 @@ class PublisherTests(unittest.TestCase):
     def test_duplicate_sha_across_distinct_jobs_is_transactionally_refused(self):
         self.approve('private_test');self.service.run_once()
         job2='22345678-1234-4234-8234-123456789abc';folder2=self.store.root/('second--'+job2);folder2.mkdir()
-        from publishing_pack import details_text
+        from backend.publishing.publishing_pack import details_text
         pack=json.loads(json.dumps(self.pack));pack['job_id']=job2
         (folder2/'pack.json').write_text(json.dumps(pack));(folder2/'YOUTUBE_UPLOAD_DETAILS.txt').write_text(details_text(pack))
         (folder2/'clip-01.mp4').write_bytes((self.folder/'clip-01.mp4').read_bytes())

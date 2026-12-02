@@ -20,7 +20,7 @@ def speech(probability=.97):
 
 class IntelligentEditingTests(unittest.TestCase):
     def test_default_for_generated_shorts_and_owner_opt_out(self):
-        from intelligent_editing import enabled, retention_threshold
+        from backend.editing.intelligent_editing import enabled, retention_threshold
         with patch.dict(os.environ, {}, clear=True):
             self.assertTrue(enabled())
             self.assertEqual(retention_threshold(), .6)
@@ -33,12 +33,12 @@ class IntelligentEditingTests(unittest.TestCase):
             self.assertEqual(retention_threshold(.8), .8)
 
     def test_uncertain_words_and_failed_caption_render_leave_existing_edit_intact(self):
-        from intelligent_editing import caption_short
+        from backend.editing.intelligent_editing import caption_short
         with tempfile.TemporaryDirectory() as temp:
             path = Path(temp) / 'finished.mp4'
             path.write_bytes(b'already-rendered')
             clip = {'start': 3, 'end': 6, 'render_layers': {'hook': {'text': 'Existing hook'}}}
-            with patch('subtitles.burn_subtitles', side_effect=RuntimeError('fixture encoder unavailable')) as burn:
+            with patch('backend.editing.subtitles.burn_subtitles', side_effect=RuntimeError('fixture encoder unavailable')) as burn:
                 self.assertEqual(caption_short(path, speech(.2), clip, {}), 'no_timed_speech')
                 burn.assert_not_called()
                 self.assertEqual(caption_short(path, speech(), clip, {}), 'unavailable')
@@ -49,7 +49,7 @@ class IntelligentEditingTests(unittest.TestCase):
 
     @unittest.skipUnless(shutil.which('ffmpeg') and shutil.which('ffprobe'), 'FFmpeg unavailable')
     def test_captions_are_burned_with_an_editable_layer_and_untouched_clean_twin(self):
-        from intelligent_editing import caption_short
+        from backend.editing.intelligent_editing import caption_short
         with tempfile.TemporaryDirectory() as temp:
             path = Path(temp) / 'finished.mp4'
             subprocess.run(['ffmpeg', '-v', 'error', '-f', 'lavfi', '-i', 'color=black:s=180x320:r=24:d=2.5',
@@ -81,11 +81,11 @@ class IntelligentEditingTests(unittest.TestCase):
             with (patch.dict(os.environ, {'PYTHON_DOTENV_DISABLED': '1', 'OPENSHORTS_BRANDING': '{"enabled":false}'}),
                     patch.object(sys, 'argv', ['main.py', '-i', str(source), '-o', str(dest)]),
                     patch('faster_whisper.WhisperModel') as model,
-                    patch('analysis_routing.select_clips', return_value=selection) as analysis):
+                    patch('backend.editing.analysis_routing.select_clips', return_value=selection) as analysis):
                 os.environ.pop('OPENSHORTS_INTELLIGENT_EDITING', None)
                 os.environ.pop('OPENSHORTS_NATIVE_CAPTION_SAFE_AREA', None)
                 model.return_value.transcribe.return_value = (segments, Row(language='en', language_probability=.99))
-                runpy.run_path(str(Path(__file__).resolve().parents[1] / 'main.py'), run_name='__main__')
+                runpy.run_path(str(Path(__file__).resolve().parents[1] / 'backend' / 'editing' / 'main.py'), run_name='__main__')
                 analysis.assert_called_once()
                 self.assertTrue(analysis.call_args.kwargs['intelligent_editing'])
             clip = json.loads((dest / 'source_metadata.json').read_text())['shorts'][0]

@@ -10,7 +10,6 @@ services:
       - OPENSHORTS_OUTPUT_ROOT=/app/generated
     volumes:
       - .:/app
-      - /app/__pycache__
       - ./output:/app/output
     restart: unless-stopped
 

@@ -1,6 +1,6 @@
 import unittest
 
-from loop_rank import rank_loops
+from backend.editing.loop_rank import rank_loops
 from tests.test_opening_rank import word
 
 

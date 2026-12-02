@@ -8,9 +8,9 @@ from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import Mock, patch
 
-from publishing_pack import PublishingStore, atomic_json
-from segmented_jobs import SegmentedJobs, render_lease
-from segmented_vod import Fragment, SCRATCH_LIMIT, SegmentedError, TransferError
+from backend.publishing.publishing_pack import PublishingStore, atomic_json
+from backend.replay.segmented_jobs import SegmentedJobs, render_lease
+from backend.replay.segmented_vod import Fragment, SCRATCH_LIMIT, SegmentedError, TransferError
 
 
 class Interrupted(BaseException):
@@ -30,9 +30,9 @@ class SegmentedRecovery(unittest.TestCase):
         self.key=self.jobs.create(self.url,'ABCDEFGHIJK',120,60,{'enabled':False})['id']
         self.fragments=tuple(Fragment(i,i+10,f'https://fixture.googlevideo.com/{i}.ts') for i in range(0,240,10))
         self.tier=dict(estimated_bps=500_000,format_id='fixture',height=180,width=320,fps=15,vcodec='avc1',acodec='mp4a',dynamic_range='SDR',audio_language='en-US')
-        self.enterContext(patch('segmented_jobs.probe_youtube_metadata',return_value={'id':'ABCDEFGHIJK'}))
-        self.enterContext(patch('segmented_jobs.native_playlist',return_value=({'title':'Fixture'},self.tier,self.fragments)))
-        self.read=self.enterContext(patch('segmented_jobs.blocks',side_effect=lambda _:iter([b'\x47'+bytes(187)])))
+        self.enterContext(patch('backend.replay.segmented_jobs.probe_youtube_metadata',return_value={'id':'ABCDEFGHIJK'}))
+        self.enterContext(patch('backend.replay.segmented_jobs.native_playlist',return_value=({'title':'Fixture'},self.tier,self.fragments)))
+        self.read=self.enterContext(patch('backend.replay.segmented_jobs.blocks',side_effect=lambda _:iter([b'\x47'+bytes(187)])))
         self.enterContext(patch.object(self.jobs,'capacity',return_value=SCRATCH_LIMIT))
         self.render=self.enterContext(patch.object(self.jobs,'render',side_effect=self.fixture_render))
 
@@ -97,11 +97,11 @@ class SegmentedRecovery(unittest.TestCase):
             atomic_json(metadata,{'shorts':[{'render_status':'completed'},{'render_status':'completed'}]})
             worker=Mock(returncode=0);worker.poll.return_value=0
             return worker
-        with patch('segmented_jobs.subprocess.Popen',side_effect=spawn):
+        with patch('backend.replay.segmented_jobs.subprocess.Popen',side_effect=spawn):
             SegmentedJobs.render(self.jobs,scratch,{'tier':{'transport':'indexed_mp4'},'branding':{}},'fixture',9)
 
     def test_interrupted_archive_can_reuse_only_its_owned_folder(self):
-        with patch('publishing_pack._copy_new',side_effect=Interrupted):
+        with patch('backend.publishing.publishing_pack._copy_new',side_effect=Interrupted):
             with self.assertRaises(Interrupted):self.jobs.run(self.key,'fixture')
         self.assertEqual(self.jobs.load(self.key)['cursor'],0)
         self.jobs.run(self.key,'fixture')
@@ -110,7 +110,7 @@ class SegmentedRecovery(unittest.TestCase):
         self.prepare.assert_called_once()
 
     def test_network_retry_and_low_disk_do_not_commit_or_fall_back(self):
-        with patch('segmented_jobs.time.sleep'),patch('segmented_jobs.blocks',side_effect=TransferError('offline')) as transport:
+        with patch('backend.replay.segmented_jobs.time.sleep'),patch('backend.replay.segmented_jobs.blocks',side_effect=TransferError('offline')) as transport:
             self.jobs.run(self.key,'fixture')
         state=self.jobs.load(self.key)
         self.assertEqual((state['status'],state['cursor'],state['packs']),('waiting_network',0,[]))
@@ -124,12 +124,12 @@ class SegmentedRecovery(unittest.TestCase):
         self.assertEqual(self.jobs.load(self.key)['status'],'completed')
 
     def test_public_metadata_deferral_uses_bounded_backoff_and_preserves_checkpoint(self):
-        from youtube_auth import YouTubeDownloadError
+        from backend.replay.youtube_auth import YouTubeDownloadError
         deferred = YouTubeDownloadError('PUBLIC_METADATA_DEFERRED','fixture token must not leak')
         initial = self.jobs.load(self.key)
-        with patch('segmented_jobs.probe_youtube_metadata',side_effect=deferred) as probe:
+        with patch('backend.replay.segmented_jobs.probe_youtube_metadata',side_effect=deferred) as probe:
             for attempt, delay in enumerate((120,240,480),1):
-                with patch('segmented_jobs.time.time',return_value=10000):
+                with patch('backend.replay.segmented_jobs.time.time',return_value=10000):
                     self.jobs.run(self.key,'fixture')
                 row = self.jobs.load(self.key)
                 self.assertEqual((row['status'],row['metadata_deferrals'],row['retry_at']),('waiting_network',attempt,10000+delay))
@@ -139,7 +139,7 @@ class SegmentedRecovery(unittest.TestCase):
             self.assertEqual(self.jobs.load(self.key)['status'],'failed')
             self.assertEqual(probe.call_count,4)
             self.assertTrue(probe.call_args.kwargs['public_metadata_retry'])
-        with patch('segmented_jobs.probe_youtube_metadata',side_effect=YouTubeDownloadError('AUTH_REQUIRED','private')) as probe:
+        with patch('backend.replay.segmented_jobs.probe_youtube_metadata',side_effect=YouTubeDownloadError('AUTH_REQUIRED','private')) as probe:
             self.jobs.run(self.key,'fixture')
             probe.assert_called_once()
             self.assertIn('sign-in or age verification',self.jobs.load(self.key)['error'])
@@ -162,7 +162,7 @@ class SegmentedRecovery(unittest.TestCase):
 
     def test_paired_resume_locks_both_tracks_but_allows_new_signed_urls(self):
         from dataclasses import replace
-        from segmented_mp4 import PairedIndex, Span, Track
+        from backend.replay.segmented_mp4 import PairedIndex, Span, Track
 
         spans=tuple(Span(i,i+10,100+i*10,100) for i in range(0,240,10))
         video=Track('https://fixture.googlevideo.com/video',2500,b'init',spans)
@@ -183,8 +183,8 @@ class SegmentedRecovery(unittest.TestCase):
             self.assertTrue((scratch/'native.mkv').is_file())
             self.jobs.set_pause(self.key,True)
             return {'shorts':[]}
-        with (patch('segmented_jobs.native_playlist') as playlist,
-              patch('segmented_jobs.transfer_pair',side_effect=acquire),patch.object(self.jobs,'render',side_effect=render)):
+        with (patch('backend.replay.segmented_jobs.native_playlist') as playlist,
+              patch('backend.replay.segmented_jobs.transfer_pair',side_effect=acquire),patch.object(self.jobs,'render',side_effect=render)):
             playlist.return_value=({'title':'Fixture'},tier,pair)
             self.jobs.run(self.key,'fixture')
             failed=self.jobs.load(self.key)
@@ -205,7 +205,7 @@ class SegmentedRecovery(unittest.TestCase):
 
     def test_validated_segment_stages_an_unapproved_draft_in_ledger(self):
         from tests.test_youtube_publisher import FakeAPI, FakeConnection, FakeResearch, NOW
-        from youtube_publisher import YouTubePublisher
+        from backend.publishing.youtube_publisher import YouTubePublisher
         api=FakeAPI()
         publisher=YouTubePublisher(self.root/'publisher',self.store,connection=FakeConnection(),api=api,
                                    research=FakeResearch(),clock=lambda:NOW,sessions={})
@@ -234,7 +234,7 @@ class SegmentedRecovery(unittest.TestCase):
 class SegmentedAPI(unittest.TestCase):
     def test_local_consent_probe_and_resume_are_separate(self):
         from fastapi.testclient import TestClient
-        import app as module
+        import backend.api.app as module
         with TemporaryDirectory() as tmp:
             root=Path(tmp).resolve();prepare=Mock()
             store=SegmentedJobs(root/'segments',Mock(),Mock(),prepare,root)

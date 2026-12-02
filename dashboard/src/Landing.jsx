@@ -603,7 +603,7 @@ export default function Landing({ onLaunchApp }) {
             <a href="https://github.com/mutonby/openshorts" target="_blank" rel="noopener noreferrer" className="hover:text-white transition-colors">GitHub</a>
             <a href="#features" className="hover:text-white transition-colors">Features</a>
             <a href="#faq" className="hover:text-white transition-colors">FAQ</a>
-            <a href="#legal" className="hover:text-white transition-colors">Terms & Privacy</a>
+            <a href="#legal" className="hover:text-white transition-colors">Local use and privacy</a>
           </div>
         </div>
       </footer>

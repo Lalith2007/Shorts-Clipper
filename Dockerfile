@@ -9,7 +9,6 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     && rm -rf /var/lib/apt/lists/*
 
 # Copy and install Python dependencies
-# Copy and install Python dependencies
 COPY requirements.txt .
 RUN python -m venv /opt/venv
 ENV PATH="/opt/venv/bin:$PATH"
@@ -35,13 +34,16 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 # Copy virtual env from builder
 COPY --from=builder /opt/venv /opt/venv
 ENV PATH="/opt/venv/bin:$PATH"
-ENV PYTHONUNBUFFERED=1
+ENV PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1
 
 # Always upgrade yt-dlp to latest (YouTube bot-detection changes frequently)
 RUN pip install --upgrade --no-cache-dir yt-dlp
 
-# Copy application code
-COPY . .
+# Only runtime code, assets, and built-in setup guides.
+COPY backend/ ./backend/
+COPY fonts/ ./fonts/
+COPY docs/youtube-publisher.md docs/youtube-growth.md ./docs/
+COPY LICENSE ./
 
 # Create a non-root user (Moved up)
 RUN groupadd -r appuser && useradd -r -g appuser -d /app -s /sbin/nologin appuser
@@ -61,4 +63,4 @@ RUN python -c "from ultralytics import YOLO; YOLO('yolov8n.pt')"
 EXPOSE 8000
 
 # Run FastAPI app
-CMD ["python", "server.py", "--host", "0.0.0.0", "--port", "8000"]
+CMD ["python", "-m", "backend.api.server", "--host", "0.0.0.0", "--port", "8000"]

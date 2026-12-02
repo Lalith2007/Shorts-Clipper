@@ -4,8 +4,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from media_timing import inspect_timing
-from retention_polish import caption_timeline, keeps, polish, still_interval
+from backend.editing.media_timing import inspect_timing
+from backend.editing.retention_polish import caption_timeline, keeps, polish, still_interval
 from tests.test_opening_rank import word
 
 

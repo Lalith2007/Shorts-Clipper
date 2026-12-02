@@ -5,7 +5,7 @@ from unittest.mock import patch
 
 import httpx
 
-from segmented_vod import blocks, native_playlist, parse_playlist, plan_window, new_highlights, SegmentedError, transfer
+from backend.replay.segmented_vod import blocks, native_playlist, parse_playlist, plan_window, new_highlights, SegmentedError, transfer
 
 
 class SegmentedTests(unittest.TestCase):
@@ -39,11 +39,11 @@ class SegmentedTests(unittest.TestCase):
             {'format_id':'2160','protocol':'https','width':3840,'height':2160,'vcodec':'av01','acodec':'none','url':'https://fixture.googlevideo.com/full.mp4'},
             {'format_id':'720','protocol':'m3u8_native','width':1280,'height':720,'vcodec':'avc1','acodec':'mp4a',
              'language':'en-US','language_preference':10,'url':url}]}
-        with patch('segmented_vod.blocks',return_value=iter([manifest])) as read:
+        with patch('backend.replay.segmented_vod.blocks',return_value=iter([manifest])) as read:
             _,tier,fragments=native_playlist(info)
             self.assertTrue(tier['higher_not_bounded']);self.assertEqual(tier['height'],720);self.assertEqual(tier['audio_language'],'en-US')
             self.assertEqual(len(fragments),2);read.assert_called_once_with(url,manifest=True)
-        with patch('segmented_vod.blocks') as read:
+        with patch('backend.replay.segmented_vod.blocks') as read:
             info['formats'].pop()
             with self.assertRaisesRegex(SegmentedError,'no full download'):native_playlist(info)
             read.assert_not_called()
@@ -53,7 +53,7 @@ class SegmentedTests(unittest.TestCase):
             {'format_id':'mux','protocol':'m3u8_native','width':1280,'height':720,'vcodec':'avc1','acodec':'aac',
              'language':'bn','language_preference':5,'url':'https://fixture.googlevideo.com/dub.m3u8'},
             {'format_id':'audio','vcodec':'none','acodec':'aac','language':'en-US','language_preference':10}]}
-        with patch('segmented_vod.blocks') as read:
+        with patch('backend.replay.segmented_vod.blocks') as read:
             with self.assertRaisesRegex(SegmentedError,'original audio'):native_playlist(info)
             read.assert_not_called()
 
@@ -68,7 +68,7 @@ class SegmentedTests(unittest.TestCase):
         info={'duration':30,'automatic_captions':{'en-orig':[{}]},'formats':[
             dict(format_id='400',ext='mp4',protocol='https',vcodec='av01',acodec='none',width=2560,height=1440,fps=60,filesize=384,url=video),
             dict(format_id='140',ext='m4a',protocol='https',vcodec='none',acodec='aac',language='en',language_preference=-1,filesize=234,url=audio)]}
-        with patch('segmented_mp4.ranged',side_effect=lambda url,a,b,total:iter([indexes[url]+bytes(total-len(indexes[url]))])):
+        with patch('backend.replay.segmented_mp4.ranged',side_effect=lambda url,a,b,total:iter([indexes[url]+bytes(total-len(indexes[url]))])):
             _, tier,index=native_playlist(info)
         self.assertEqual((tier['format_id'],tier['audio_format_id'],tier['audio_language']),('400','140','en'))
         self.assertEqual([(s.start,s.end,s.offset,s.size) for s in index.video.spans],[(0,10,84,100),(10,20,184,100),(20,30,284,100)])
@@ -79,7 +79,7 @@ class SegmentedTests(unittest.TestCase):
         # YouTube reports rounded watch-page duration; the byte indexes are authoritative.
         indexes.update({video:sidx(100,10500),audio:sidx(50,10547)})
         def fetch_index(url,a,b,total):return iter([indexes[url]+bytes(total-len(indexes[url]))])
-        with patch('segmented_mp4.ranged',side_effect=fetch_index):
+        with patch('backend.replay.segmented_mp4.ranged',side_effect=fetch_index):
             _, _, rounded=native_playlist(info | {'duration':31})
             self.assertEqual((rounded.video.spans[-1].end,rounded.audio.spans[-1].end),(30.5,30.547))
             with self.assertRaisesRegex(SegmentedError,'does not match the reported source'):
@@ -88,18 +88,18 @@ class SegmentedTests(unittest.TestCase):
             with self.assertRaisesRegex(SegmentedError,'different timelines'):
                 native_playlist(info | {'duration':31})
         for unsafe in ({'language':'bn'},{'format_id':'140-1'},{'language_preference':5}):
-            with self.subTest(unsafe=unsafe),patch('segmented_mp4.ranged') as fetch:
+            with self.subTest(unsafe=unsafe),patch('backend.replay.segmented_mp4.ranged') as fetch:
                 with self.assertRaisesRegex(SegmentedError,'confirmed original audio'):
                     native_playlist(info | {'formats':[info['formats'][0], info['formats'][1] | unsafe]})
                 fetch.assert_not_called()
 
     def test_paired_ranges_require_exact_partial_response_before_body(self):
-        from segmented_mp4 import ranged
-        from segmented_vod import TransferError
+        from backend.replay.segmented_mp4 import ranged
+        from backend.replay.segmented_vod import TransferError
         from unittest.mock import MagicMock
         media='https://fixture.googlevideo.com/a'
         valid={'content-range':'bytes 10-11/20','content-length':'2'}
-        with patch('segmented_mp4.httpx.stream') as stream:
+        with patch('backend.replay.segmented_mp4.httpx.stream') as stream:
             for status, headers, expected in (
                 (200,valid,TransferError), (302,valid,SegmentedError), (416,{},TransferError),
                 (206,valid|{'content-range':'bytes 0-1/20'},TransferError),
@@ -121,13 +121,13 @@ class SegmentedTests(unittest.TestCase):
             self.assertEqual(list(ranged(media,10,12,20)),[b'12'])
 
     def test_paired_capacity_and_audio_coverage_checked_before_transfer(self):
-        from segmented_mp4 import PairedIndex, Span, Track, transfer_pair
-        from segmented_vod import Window, WindowOverflow
+        from backend.replay.segmented_mp4 import PairedIndex, Span, Track, transfer_pair
+        from backend.replay.segmented_vod import Window, WindowOverflow
         from pathlib import Path
         spans=(Span(6,12,84,10),)
         video=Track('https://fixture.googlevideo.com/v',94,b'init',spans)
         audio=Track('https://fixture.googlevideo.com/a',94,b'init',spans)
-        with patch('segmented_mp4.ranged') as fetch:
+        with patch('backend.replay.segmented_mp4.ranged') as fetch:
             with self.assertRaises(WindowOverflow):
                 transfer_pair(Path('never-created'),Window(6,12,12,spans,27),PairedIndex(video,audio),lambda n:None)
             with self.assertRaisesRegex(SegmentedError,'does not cover'):
@@ -139,7 +139,7 @@ class SegmentedTests(unittest.TestCase):
         import shutil
         import subprocess
         from tempfile import TemporaryDirectory
-        from segmented_mp4 import verify_window
+        from backend.replay.segmented_mp4 import verify_window
         if not shutil.which('ffmpeg'):self.skipTest('requires FFmpeg')
         with TemporaryDirectory() as tmp:
             path=Path(tmp)/'timing.mkv'
@@ -160,18 +160,18 @@ class SegmentedTests(unittest.TestCase):
             def handler(req):
                 seen.append(str(req.url));return httpx.Response(status,headers=headers,stream=Unreadable())
             with httpx.Client(transport=httpx.MockTransport(handler)) as client:
-                with patch('segmented_vod.httpx.stream',side_effect=lambda m,u,**kw:client.stream(m,u,follow_redirects=kw['follow_redirects'])):
+                with patch('backend.replay.segmented_vod.httpx.stream',side_effect=lambda m,u,**kw:client.stream(m,u,follow_redirects=kw['follow_redirects'])):
                     with self.assertRaises(SegmentedError):list(blocks('https://fixture.googlevideo.com/0.ts'))
             self.assertEqual(seen,['https://fixture.googlevideo.com/0.ts'])
 
     def test_segmented_empty_selection_does_not_run_fillers_or_alternate_providers(self):
         import json
-        from analysis_routing import AnalysisError, parse_selection, select_clips
+        from backend.editing.analysis_routing import AnalysisError, parse_selection, select_clips
         empty=json.dumps({'shorts':[]})
         self.assertEqual(parse_selection(empty,60,'fixture',allow_empty=True),{'shorts':[]})
         with self.assertRaises(AnalysisError):parse_selection(empty,60,'fixture')
-        with (patch('analysis_routing._google_selection',return_value={'shorts':[]}) as select,
-              patch('analysis_routing.heuristic_clips') as heuristic,patch('analysis_routing.omniroute_with_failover') as gateway):
+        with (patch('backend.editing.analysis_routing._google_selection',return_value={'shorts':[]}) as select,
+              patch('backend.editing.analysis_routing.heuristic_clips') as heuristic,patch('backend.editing.analysis_routing.omniroute_with_failover') as gateway):
             self.assertEqual(select_clips({'text':'Quiet interval'},60,prompt_template='{transcript_text}',segmented=True)['shorts'],[])
             self.assertEqual(select.call_args.kwargs,{'allow_empty':True,'gameplay_framing':False})
             heuristic.assert_not_called();gateway.assert_not_called()

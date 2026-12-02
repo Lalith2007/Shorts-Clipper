@@ -15,7 +15,7 @@ PAIR = [LEFT, RIGHT]
 
 class ConversationFramingTests(unittest.TestCase):
     def test_divider_requires_three_separated_pair_witnesses(self):
-        from conversation_framing import scene_divider
+        from backend.editing.conversation_framing import scene_divider
 
         self.assertEqual(scene_divider([PAIR, PAIR[::-1], PAIR], 320, 180), 161)
         for samples in ([PAIR, PAIR], [PAIR, PAIR, [LEFT]], [PAIR, PAIR, PAIR + [LEFT]],
@@ -26,7 +26,7 @@ class ConversationFramingTests(unittest.TestCase):
                 self.assertIsNone(scene_divider(samples, 320, 180))
 
     def test_runtime_falls_back_on_missing_or_crossing_face(self):
-        from conversation_framing import separated_faces
+        from backend.editing.conversation_framing import separated_faces
 
         for faces in ([LEFT], PAIR + [RIGHT], [LEFT, {'box': (157, 32, 60, 51)}]):
             with self.subTest(faces=faces):
@@ -35,9 +35,9 @@ class ConversationFramingTests(unittest.TestCase):
 
     @unittest.skipUnless(shutil.which('ffmpeg') and shutil.which('ffprobe'), 'FFmpeg unavailable')
     def test_render_keeps_both_views_and_rechecks_without_editing_audio(self):
-        import main
-        from media_timing import inspect_timing
-        from native_quality import probe_media
+        import backend.editing.main as main
+        from backend.editing.media_timing import inspect_timing
+        from backend.editing.native_quality import probe_media
         from scenedetect import FrameTimecode
 
         with tempfile.TemporaryDirectory() as directory:
@@ -48,15 +48,15 @@ class ConversationFramingTests(unittest.TestCase):
                             '-c:v', 'libx264', '-threads', '1', '-c:a', 'aac', str(source)], check=True, timeout=20)
             digest = hashlib.sha256(source.read_bytes()).digest()
             scenes = ([(FrameTimecode(0, 24.0), FrameTimecode(48, 24.0))], 24.0)
-            with (patch('main.detect_scenes', return_value=scenes),
+            with (patch('backend.editing.main.detect_scenes', return_value=scenes),
                   patch.dict(os.environ, {'OPENSHORTS_CONVERSATION_FRAMING': '0', 'OPENSHORTS_BRANDING': '{"enabled":false}'}),
-                  patch('main.detect_face_candidates', return_value=PAIR) as detect):
+                  patch('backend.editing.main.detect_face_candidates', return_value=PAIR) as detect):
                 self.assertTrue(main.process_video_to_vertical(str(source), str(off)))
                 self.assertEqual(detect.call_count, 3)
             checks = [PAIR]*11 + [[LEFT], PAIR, PAIR, [LEFT], PAIR, PAIR, PAIR, PAIR]
-            with (patch('main.detect_scenes', return_value=scenes),
+            with (patch('backend.editing.main.detect_scenes', return_value=scenes),
                   patch.dict(os.environ, {'OPENSHORTS_CONVERSATION_FRAMING': '1', 'OPENSHORTS_BRANDING': '{"enabled":false}'}),
-                  patch('main.detect_face_candidates', side_effect=checks) as detect):
+                  patch('backend.editing.main.detect_face_candidates', side_effect=checks) as detect):
                 self.assertTrue(main.process_video_to_vertical(str(source), str(on)))
                 self.assertEqual(detect.call_count, 19)  # Three witnesses plus eight checks per second.
             def frame(path, second):

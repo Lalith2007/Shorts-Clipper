@@ -1,6 +1,6 @@
 import unittest
 
-from opening_rank import rank_openings
+from backend.editing.opening_rank import rank_openings
 
 
 def word(start, end, text, probability=1):

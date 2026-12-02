@@ -2,8 +2,8 @@ import json
 import tempfile
 import unittest
 from pathlib import Path
-from publishing_pack import PublishingStore, details_text
-from youtube_publisher_packs import read_clip, catalog
+from backend.publishing.publishing_pack import PublishingStore, details_text
+from backend.publishing.youtube_publisher_packs import read_clip, catalog
 
 JOB = '12345678-1234-4234-8234-123456789abc'
 
