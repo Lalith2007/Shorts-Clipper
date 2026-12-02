@@ -1,0 +1,48 @@
+services:
+  backend:
+    build: .
+    container_name: openshorts-backend
+    ports:
+      - "127.0.0.1:8000:8000"
+    environment:
+      - RENDER_SERVICE_URL=http://renderer:3100
+      # Container-only destination inside the existing project mount; do not write to /.
+      - OPENSHORTS_OUTPUT_ROOT=/app/generated
+    volumes:
+      - .:/app
+      - /app/__pycache__
+      - ./output:/app/output
+    restart: unless-stopped
+
+  frontend:
+    build: ./dashboard
+    container_name: openshorts-frontend
+    ports:
+      - "127.0.0.1:5175:5173"
+    environment:
+      - VITE_BACKEND_URL=http://backend:8000
+      - VITE_RENDERER_URL=http://renderer:3100
+    volumes:
+      - ./dashboard:/app
+      - /app/node_modules
+    restart: unless-stopped
+    depends_on:
+      - backend
+
+  renderer:
+    build:
+      context: .
+      dockerfile: render-service/Dockerfile
+    container_name: openshorts-renderer
+    ports:
+      - "127.0.0.1:3100:3100"
+    volumes:
+      - ./output:/output
+    environment:
+      - REMOTION_BUNDLE_PATH=/app/remotion
+      - OUTPUT_DIR=/output
+      - HOST=0.0.0.0
+      - PORT=3100
+    restart: unless-stopped
+    depends_on:
+      - backend

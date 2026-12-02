@@ -1,0 +1,62 @@
+# Video files
+*.mp4
+*.webm
+*.mov
+*.mkv
+
+# YOLO model
+*.pt
+*.pth
+weights/
+
+# Python virtual environment
+.venv/
+__pycache__/
+*.pyc
+
+# Temporary files / runtime dirs
+temp_*
+uploads/
+downloads/
+videos/
+output/
+# Durable private clips, publishing drafts, transcripts and revision history.
+generated/
+
+# OS / IDE
+.DS_Store
+.idea/
+.vscode/
+
+# Secrets and user-owned branding
+.env
+.env.*
+!.env.example
+branding-assets/
+# Private read-only analytics/links; actual OAuth tokens live only in the OS keyring.
+.youtube-growth/
+# Approval/duplicate ledger and preparation receipts; OAuth/session capabilities stay in native keyring.
+.youtube-publisher/
+client_secret*.json
+*oauth*client*.json
+
+# Generated metadata
+*_metadata.json
+
+# Private rolling live history, selected sources and credential-free session state
+.live-clipper/
+# Local process identities/logs and private database snapshots.
+.local-services/
+.segmented-vod/
+.private-backups/
+
+# Cache dirs
+.cache/
+.config/
+# Multi-agent Skills
+.agents/
+.agent/
+.claude/
+skills/
+skills-lock.json
+
